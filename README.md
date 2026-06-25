@@ -173,13 +173,17 @@ middleware.ts          JWT presence gate for /dashboard + /leads routes
 
 ## Claude Code Usage
 
-The entire portal was built end-to-end using **Claude Code** (claude-sonnet-4-6) as the sole development driver across a single extended session — not just code generation, but architecture planning, debugging, integration wiring, documentation writing, and live browser verification.
+The entire portal was built end-to-end using **Claude Code** (claude-sonnet-4.6) as the sole development driver across a single extended session — not just code generation, but architecture planning, debugging, integration wiring, documentation writing, and live browser verification.
+
+The Planning phase using the **Claude Code** (claude-Opus-4.8)
 
 ---
 
 ### 1. How Claude Code Was Used
 
 Claude Code was used as a **senior engineer pair** that owned the full development lifecycle:
+
+
 
 1. **Planning first** — before writing a single line of code, Claude was asked to produce a complete implementation plan (`PLAN.md`) covering architecture, module order, risks, and verification steps. This plan was committed to the repo as a deliverable.
 2. **Skills before code** — two reusable context files were created under `.claude/skills/` (`tactful-ui` and `prisma-db`) to keep brand tokens, DB conventions, and component rules consistent across all modules without re-explaining them every turn.
@@ -188,10 +192,24 @@ Claude Code was used as a **senior engineer pair** that owned the full developme
 5. **Debugging in-session** — when package version conflicts surfaced (Prisma v7, Tailwind v4), Claude diagnosed and resolved them without stopping to ask.
 
 Total: **409 API turns**, ~$19 USD in compute, with ~38M tokens served from prompt cache (token optimization via lean CLAUDE.md + skills).
+Token Consumption
+Metric	Count
+API turns (tool calls + responses)	409
+Input tokens	27,505
+Output tokens	211,063
+Cache read tokens	38,848,332
+Cache write tokens	1,108,337
+Estimated cost	~$19 USD
 
 ---
+### 2. Token-optimization & clean-code strategy
+- Lean CLAUDE.md + 2 skills carry always-true facts so each module doesn't re-derive brand/db/env context.
+- Modular build with /clear at phase boundaries (phases share almost no working state beyond CLAUDE.md); /compact mid-phase if long. Independent modules (scoring, components) can be built by parallel agents.
+- Stabilize lib/scoring.ts + lib/schemas.ts early so later phases reference signatures, not bodies.
+- Clean code: strict+noUncheckedIndexedAccess, server components by default, Zod z.infer types (no hand-written dupes), colors in one place, integrations never throw into the request path, generic auth errors.
 
-### 2. What Prompts Were Used
+---
+### 3. What Prompts Were Used
 
 | Phase | Prompt (paraphrased) |
 |---|---|
@@ -209,7 +227,7 @@ Total: **409 API turns**, ~$19 USD in compute, with ~38M tokens served from prom
 
 ---
 
-### 3. What Claude Generated
+### 4. What Claude Generated
 
 **Application code (100% AI-generated):**
 - `middleware.ts` — Edge JWT gate protecting `/dashboard` and `/leads`
@@ -237,7 +255,7 @@ Total: **409 API turns**, ~$19 USD in compute, with ~38M tokens served from prom
 
 ---
 
-### 4. What Was Changed Manually
+### 5. What Was Changed Manually
 
 These were human-provided inputs — Claude could not have produced them:
 
@@ -256,7 +274,7 @@ No application code was written or edited by hand.
 
 ---
 
-### 5. Where Claude Was Useful
+### 6. Where Claude Was Useful
 
 **Architecture and design decisions — all proposed by Claude unprompted:**
 - Two-layer auth: cheap Edge middleware for redirect UX + authoritative `getSession()` in the dashboard layout for security. Most tutorials use just one; Claude proposed both.
@@ -273,7 +291,7 @@ No application code was written or edited by hand.
 
 ---
 
-### 6. Where Claude Was Wrong or Needed Correction
+### 7. Where Claude Was Wrong or Needed Correction
 
 | Problem | What Went Wrong | How It Was Resolved |
 |---|---|---|
@@ -285,6 +303,7 @@ No application code was written or edited by hand.
 | **Broken `node_modules/.bin/next` symlink** | Copying `node_modules/` with `cp -r` converted the symlink to a regular file — `npm run dev` failed with a "not executable" error | Claude identified the broken symlink, deleted it, and re-created it with `ln -s` |
 | **Shell does not persist Node version** | Each Bash tool call starts a fresh shell — `nvm use 20` from one call doesn't carry to the next, so npm/prisma commands silently used Node 16 | Encoded `source ~/.nvm/nvm.sh && nvm use 20` as a non-negotiable prefix rule in `CLAUDE.md` and applied it to every command going forward |
 | **Preview server used system Node 16** | The browser preview launch config picked up the system Node (v16) even when the npm path was specified, breaking the dev server startup | Fixed by switching the config to use the absolute path to the Node 20 binary (`/Users/m2/.nvm/versions/node/v20.20.2/bin/node`) alongside the absolute path to the `next` binary |
+
 
 ---
 
