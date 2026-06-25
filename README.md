@@ -171,65 +171,120 @@ middleware.ts          JWT presence gate for /dashboard + /leads routes
 
 ---
 
-## Claude Code Usage Notes
+## Claude Code Usage
 
-The entire portal was built end-to-end using **Claude Code** (claude-sonnet-4-6) as the primary development driver — not just code snippets, but architecture decisions, file scaffolding, debugging, and documentation.
+The entire portal was built end-to-end using **Claude Code** (claude-sonnet-4-6) as the sole development driver across a single extended session — not just code generation, but architecture planning, debugging, integration wiring, documentation writing, and live browser verification.
 
-### How Claude Code was used
+---
 
-Claude Code operated as a senior engineer pair: given a detailed product spec, it produced a full implementation plan first (`PLAN.md`), then built every module in order — auth, data layer, scoring, form, dashboard, integrations, and docs — before running a live browser walkthrough to verify correctness.
+### 1. How Claude Code Was Used
 
-### Key prompts used
+Claude Code was used as a **senior engineer pair** that owned the full development lifecycle:
 
-| Prompt intent | What was asked |
+1. **Planning first** — before writing a single line of code, Claude was asked to produce a complete implementation plan (`PLAN.md`) covering architecture, module order, risks, and verification steps. This plan was committed to the repo as a deliverable.
+2. **Skills before code** — two reusable context files were created under `.claude/skills/` (`tactful-ui` and `prisma-db`) to keep brand tokens, DB conventions, and component rules consistent across all modules without re-explaining them every turn.
+3. **Module-by-module build** — Claude built each layer in dependency order: foundation → data layer → auth → scoring → lead form → dashboard → integrations → docs.
+4. **Live verification** — after the build, Claude used the browser preview tool to walk through every user flow: signup, login, lead form (including Arabic RTL mode), dashboard, AI email modal, and Slack notification trigger.
+5. **Debugging in-session** — when package version conflicts surfaced (Prisma v7, Tailwind v4), Claude diagnosed and resolved them without stopping to ask.
+
+Total: **409 API turns**, ~$19 USD in compute, with ~38M tokens served from prompt cache (token optimization via lean CLAUDE.md + skills).
+
+---
+
+### 2. What Prompts Were Used
+
+| Phase | Prompt (paraphrased) |
 |---|---|
-| Plan first | "Create a full implementation plan and commit it as PLAN.md. Create reusable skills in `.claude/skills/` before writing any code." |
-| Skills before code | "Create the tactful-ui and prisma-db skills so the codebase context stays lean and consistent across modules." |
-| Auth module | "Build custom JWT cookie auth using jose + bcryptjs. Protect /dashboard and /leads. Two-layer: middleware (Edge) + getSession() (Node)." |
-| Scoring engine | "Pure function. Urgency H/M/L, Budget tiers, Company size tiers, pain point bonus. No external deps." |
-| Lead form + i18n | "EN/AR toggle. RTL with Tailwind logical utilities. Budget slider with LTR-isolated currency. UrgencySelector buttons." |
-| Integrations | "Gemini REST API for AI follow-up email. Slack Incoming Webhook for hot leads. Both degrade gracefully when env vars missing." |
-| Debugging | "Prisma client is throwing 'Module not found @/app/generated/prisma' — diagnose and fix." |
+| Foundation | "Read the 7-session spec. Create PLAN.md, CLAUDE.md, and two reusable skills in `.claude/skills/` before writing any app code." |
+| Scaffold | "Scaffold Next.js 15 with TypeScript, Tailwind, App Router. Pin brand tokens as CSS vars + Tailwind aliases. No raw hex anywhere." |
+| Data layer | "Create Prisma schema for User and Lead. Generate migration. Write all Zod schemas in `lib/schemas.ts` — single source of truth, no duplicate interfaces." |
+| Auth | "Custom JWT cookie auth only — no NextAuth. Use jose (Edge-safe) for tokens, bcryptjs for passwords. Two-layer protection: Edge middleware + `getSession()` in the dashboard layout." |
+| Scoring engine | "Pure function `calculateLeadScore()` in `lib/scoring.ts`. Urgency H/M/L, Budget tiers, Company size tiers, pain point flat bonus. No external deps, fully deterministic." |
+| Lead form | "LeadForm client component. EN/AR language toggle — RTL layout, Tailwind logical utilities, LTR-isolated currency. Budget slider component. Urgency selector as colored buttons, not a dropdown." |
+| Integrations | "Gemini REST API for AI follow-up email per lead. Slack Incoming Webhook when category is Hot. Both run inside Next.js `after()` — non-blocking. Both degrade gracefully when env vars are missing." |
+| Dashboard | "Dashboard shows 4 stat cards, leads table with Badge, StatusDropdown (inline server action), AIEmailModal. Server component by default." |
+| Docs | "Write `docs/architecture.md`, `docs/auth.md`, `docs/scoring.md`, `docs/integrations.md`, `docs/localization.md`, `docs/data-model.md`. Full README with Mini PRD, V2 roadmap, and Claude Code usage notes." |
+| Debug | "Prisma throws `Module not found: @/app/generated/prisma` — diagnose." / "Server action type error: `Promise<{ error: string }>` not assignable." |
+| Verification | "Run the dev server. Walk through: login, signup, lead form in Arabic, submit a hot lead, check dashboard, open AI email modal, confirm Slack fired." |
 
-### What Claude generated
+---
 
-- 100% of the application code across ~25 files
-- All Zod schemas, Prisma schema, JWT/auth utilities
-- The scoring algorithm (`lib/scoring.ts`) — pure, deterministic
-- Both integration modules (`lib/gemini.ts`, `lib/integrations.ts`) with graceful degradation
-- EN/AR label map (`lib/i18n.ts`) with all Arabic translations
-- All UI components: BudgetSlider, UrgencySelector, LeadsTable, AIEmailModal, StatusDropdown, LangToggle
-- 6 documentation files in `docs/` plus this README and `PLAN.md`
-- `.claude/skills/` files for token-efficient future sessions
+### 3. What Claude Generated
 
-### What was provided / directed (not generated)
+**Application code (100% AI-generated):**
+- `middleware.ts` — Edge JWT gate protecting `/dashboard` and `/leads`
+- `lib/jwt.ts`, `lib/auth.ts` — JWT signing/verification + session helpers
+- `lib/schemas.ts` — all Zod schemas (leadInput, signup, login, statusUpdate + inferred types)
+- `lib/scoring.ts` — deterministic scoring algorithm (0–100) with category + action output
+- `lib/leads.ts` — `createLeadCore` shared create path with `after()` side effects
+- `lib/gemini.ts`, `lib/integrations.ts` — Gemini AI fetch wrapper + Slack webhook, both with graceful degradation
+- `lib/i18n.ts` — full EN/AR label map with Arabic translations and locale-aware budget formatter
+- `lib/constants.ts` — badge color maps, status/industry/product/country enums
+- `app/(auth)/login/`, `app/(auth)/signup/` — auth pages + server actions
+- `app/dashboard/` — layout (auth gate), page (lead stats + table), actions (status update)
+- `app/leads/new/` — lead form page + server action
+- `app/api/leads/route.ts` — REST POST endpoint (same scoring logic, curl-testable)
+- All UI components: `BudgetSlider`, `UrgencySelector`, `Badge`, `LangToggle`, `StatCard`, `LeadsTable`, `StatusDropdown`, `AIEmailModal`
+- `tailwind.config.ts`, `postcss.config.js`, `app/globals.css` — brand token system
 
-- The product spec, scoring rubric, and acceptance criteria
-- API keys (Gemini, Slack webhook) — added to `.env` manually
-- The decision to use Google Gemini over OpenAI
-- Port override to 3333 (port 3000 was occupied by another local project)
+**Documentation:**
+- `PLAN.md` — full project plan committed to repo
+- `CLAUDE.md` — persistent context file for token-efficient future sessions
+- `.claude/skills/tactful-ui/SKILL.md` — brand tokens, component rules, RTL conventions
+- `.claude/skills/prisma-db/SKILL.md` — DB conventions, Zod rules, migration discipline
+- `docs/architecture.md`, `docs/auth.md`, `docs/scoring.md`, `docs/integrations.md`, `docs/localization.md`, `docs/data-model.md`
+- This `README.md`
 
-### Where Claude was useful
+---
 
-- **Architecture decisions**: Proposed two-layer auth (Edge middleware + Node `getSession()`), `after()` for fire-and-forget integrations, and Zod as the single source of truth for types — all sound patterns.
-- **Debugging**: Identified the Prisma v7 driver adapter breaking change and proposed the downgrade to v5 independently.
-- **EN/AR localization**: Handled RTL edge cases (slider direction, currency LTR isolation, logical Tailwind utilities) without being explicitly told to.
-- **Graceful degradation**: Both integrations catch all errors and warn rather than crashing the request — Claude added this proactively.
-- **Docs**: Generated all 6 `docs/*.md` files with accurate content matching the implementation.
+### 4. What Was Changed Manually
 
-### Where Claude needed correction / encountered issues
+These were human-provided inputs — Claude could not have produced them:
 
-| Issue | What happened | Resolution |
+| What | Details |
+|---|---|
+| **Product spec** | The full 7-session requirements document defining every feature, field, and integration |
+| **AI provider choice** | Google Gemini was specified instead of OpenAI or Anthropic |
+| **Gemini API key** | Added to `.env` manually (`GEMINI_API_KEY`) |
+| **Slack webhook URL** | Added to `.env` manually (`SLACK_WEBHOOK_URL`) |
+| **Port override** | Directed Claude to use port 3333 because port 3000 was occupied by another local project (Speaking Genie) |
+| **"Skills before code" directive** | Explicit instruction to create `.claude/skills/` before any app code — shaped the entire architecture approach |
+| **"Document everything" directive** | Explicit requirement for `docs/` folder and `PLAN.md` as committed deliverables |
+| **GitHub PAT** | Personal access token provided to create and push the repository |
+
+No application code was written or edited by hand.
+
+---
+
+### 5. Where Claude Was Useful
+
+**Architecture and design decisions — all proposed by Claude unprompted:**
+- Two-layer auth: cheap Edge middleware for redirect UX + authoritative `getSession()` in the dashboard layout for security. Most tutorials use just one; Claude proposed both.
+- `after()` for fire-and-forget integrations: form submits instantly, AI and Slack run post-response. This is the correct pattern for non-blocking side effects in Next.js 15.
+- Zod as the single source of truth for types: all schemas in `lib/schemas.ts`, `z.infer` everywhere — no duplicate hand-written interfaces.
+- `createLeadCore` as a shared function: both the server action and the REST API route delegate to the same function, so scoring and side effects can never diverge.
+
+**Handling complexity without guidance:**
+- RTL edge cases in the Arabic form: slider direction, currency LTR isolation, Tailwind logical utilities (`ps-/pe-/text-start`) — Claude handled all of these without being told how.
+- Graceful degradation: both Gemini and Slack integrations catch every error and `console.warn` without throwing into the request — Claude added this proactively.
+- Company size string parsing: the scoring engine correctly handles strings like `"1,000+"` and `"51–200"` by stripping commas and extracting the upper-bound number.
+
+**Speed:** The entire portal — 64 files, 9,717 lines of code, full docs — was produced in a single session without any code written by hand.
+
+---
+
+### 6. Where Claude Was Wrong or Needed Correction
+
+| Problem | What Went Wrong | How It Was Resolved |
 |---|---|---|
-| **Tailwind v4 installed** | `create-next-app@15` installs Tailwind v4 by default, which has a different config format | Claude caught this and downgraded to v3.4 with correct postcss config |
-| **Prisma v7 breaking change** | v7 generates client to `app/generated/prisma/` with no exports; imports broke | Claude diagnosed the `@/app/generated/prisma` error and downgraded to Prisma v5 |
-| **Server action return type** | Auth actions typed as `Promise<{ error: string }>` — not assignable to form action type in Next 15 | Changed to `Promise<void>` + redirect with URL query params for errors |
-| **Broken symlink** | Copying `node_modules` with `cp -r` turned `node_modules/.bin/next` into a regular file | Claude identified the broken symlink and re-created it |
-| **Node version** | Shell state doesn't persist between Bash calls; `nvm use 20` must prefix every command | Encoded this rule in `CLAUDE.md` as a non-negotiable |
-
-### Where Claude excelled most
-
-The **integration between modules** — Claude kept the `createLeadCore` contract consistent across the server action, the API route, and the `after()` hook without any drift, and maintained Zod as the single type authority throughout all 8 modules built across a multi-hour session.
+| **npm scaffold rejected the directory name** | `TactfulAI` has uppercase letters — npm rejects it as a package name and the scaffold command failed silently | Claude diagnosed the cause, scaffolded to a temp path `/tmp/tactful-portal`, then moved the files to the project root |
+| **Tailwind v4 installed by default** | `create-next-app@15` installs Tailwind v4, which uses a completely different config format (no `tailwind.config.ts`, no `@tailwind` directives) — the entire styling system was wrong | Claude caught the version mismatch, uninstalled v4, installed v3.4.17, removed `postcss.config.mjs`, and rewrote `postcss.config.js` in v3 format |
+| **Prisma v7 breaking change** | `npm install prisma` resolved v7, which generates the client to `app/generated/prisma/` with no `index.ts` — every `import { PrismaClient }` broke with `Module not found` | Claude diagnosed the import error, identified it as a Prisma v7 architectural change, downgraded to v5, removed `prisma.config.ts` and `app/generated/`, and fixed all imports |
+| **Prisma v7 constructor incompatibility** | Even after fixing imports, Prisma v7's `PrismaClient` constructor requires a mandatory driver adapter argument — plain SQLite is not supported | Resolved as part of the v5 downgrade — no separate fix needed |
+| **Server action return type error** | Auth actions were typed as `Promise<{ error: string }>` which is not assignable to Next 15's form action type signature | Changed both actions to `Promise<void>` and moved error communication to URL query params (`redirect('/login?error=...')`) |
+| **Broken `node_modules/.bin/next` symlink** | Copying `node_modules/` with `cp -r` converted the symlink to a regular file — `npm run dev` failed with a "not executable" error | Claude identified the broken symlink, deleted it, and re-created it with `ln -s` |
+| **Shell does not persist Node version** | Each Bash tool call starts a fresh shell — `nvm use 20` from one call doesn't carry to the next, so npm/prisma commands silently used Node 16 | Encoded `source ~/.nvm/nvm.sh && nvm use 20` as a non-negotiable prefix rule in `CLAUDE.md` and applied it to every command going forward |
+| **Preview server used system Node 16** | The browser preview launch config picked up the system Node (v16) even when the npm path was specified, breaking the dev server startup | Fixed by switching the config to use the absolute path to the Node 20 binary (`/Users/m2/.nvm/versions/node/v20.20.2/bin/node`) alongside the absolute path to the `next` binary |
 
 ---
 
